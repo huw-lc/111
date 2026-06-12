@@ -22,7 +22,13 @@ fn create_ccs_db(path: &std::path::Path) {
     .unwrap();
 }
 
-fn insert_provider(path: &std::path::Path, id: &str, name: &str, config: serde_json::Value, current: bool) {
+fn insert_provider(
+    path: &std::path::Path,
+    id: &str,
+    name: &str,
+    config: serde_json::Value,
+    current: bool,
+) {
     let conn = rusqlite::Connection::open(path).unwrap();
     conn.execute(
         "INSERT INTO providers (id, app_type, name, settings_config, created_at, sort_index, is_current)
@@ -93,7 +99,9 @@ fn current_codex_provider_from_db_reads_active_provider() {
         false,
     );
 
-    let provider = ccs_import::current_codex_provider_from_db(&db).unwrap().unwrap();
+    let provider = ccs_import::current_codex_provider_from_db(&db)
+        .unwrap()
+        .unwrap();
     assert_eq!(provider.source_id, "relay-a");
     assert_eq!(provider.name, "Relay A");
     assert!(provider.config_contents.contains("relay-a"));

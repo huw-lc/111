@@ -60,7 +60,7 @@ pub fn detect_ccswitch() -> bool {
 pub fn effective_ownership(settings: &BackendSettings) -> ConfigOwnership {
     match settings.config_ownership {
         ConfigOwnership::Auto => {
-            if settings.ccs_link_enabled && detect_ccswitch() {
+            if settings.ccs_link_enabled {
                 ConfigOwnership::CcSwitch
             } else {
                 ConfigOwnership::CodexPlusPlus
@@ -165,7 +165,9 @@ pub fn coordination_status(settings: &BackendSettings) -> CoordinationStatus {
         last_writer: marker.map(|value| value.writer),
         conflict_detected,
         conflict_message,
-        ccswitch_current_provider_id: current_ccs.as_ref().map(|provider| provider.source_id.clone()),
+        ccswitch_current_provider_id: current_ccs
+            .as_ref()
+            .map(|provider| provider.source_id.clone()),
         ccswitch_current_provider_name: current_ccs.as_ref().map(|provider| provider.name.clone()),
         live_model_provider: live.model_provider,
         can_write_live_config: can_write,
@@ -177,7 +179,8 @@ pub fn evaluate_live_write(settings: &BackendSettings, force: bool) -> LiveConfi
     if !settings.relay_profiles_enabled {
         return LiveConfigWriteDecision {
             allowed: false,
-            message: "供应商配置总开关已关闭，Codex++ 不会写入 config.toml / auth.json。".to_string(),
+            message: "供应商配置总开关已关闭，Codex++ 不会写入 config.toml / auth.json。"
+                .to_string(),
         };
     }
 
@@ -203,7 +206,8 @@ pub fn evaluate_live_write(settings: &BackendSettings, force: bool) -> LiveConfi
     if detect_ccswitch()
         && effective == ConfigOwnership::CodexPlusPlus
         && !force
-        && let Some(conflict) = detect_external_modification(&relay_config::default_codex_home_dir())
+        && let Some(conflict) =
+            detect_external_modification(&relay_config::default_codex_home_dir())
     {
         return LiveConfigWriteDecision {
             allowed: false,
@@ -311,7 +315,8 @@ fn coordination_guidance(
         return "未检测到 CC Switch，Codex++ 将独立管理 ~/.codex/config.toml。".to_string();
     }
     if conflict_detected {
-        return "检测到配置冲突：请统一只在一个工具中切换供应商，或明确设置“配置所有权”。".to_string();
+        return "检测到配置冲突：请统一只在一个工具中切换供应商，或明确设置“配置所有权”。"
+            .to_string();
     }
     match effective {
         ConfigOwnership::CcSwitch => {
@@ -334,7 +339,9 @@ fn coordination_guidance(
                     .to_string()
             }
         }
-        ConfigOwnership::Auto => "自动模式会根据联动开关和 CC Switch 是否存在选择所有权。".to_string(),
+        ConfigOwnership::Auto => {
+            "自动模式会根据联动开关和 CC Switch 是否存在选择所有权。".to_string()
+        }
     }
 }
 

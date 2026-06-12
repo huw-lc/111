@@ -293,7 +293,11 @@ fn profile_to_ccs_settings_config(profile: &RelayProfile) -> anyhow::Result<Valu
     }))
 }
 
-pub fn import_from_ccs_value(source_id: &str, name: &str, config: &Value) -> Option<CcsProviderImport> {
+pub fn import_from_ccs_value(
+    source_id: &str,
+    name: &str,
+    config: &Value,
+) -> Option<CcsProviderImport> {
     let base_url = extract_base_url(config).unwrap_or_default();
     let api_key = extract_api_key(config).unwrap_or_default();
     let protocol = extract_protocol(config);
