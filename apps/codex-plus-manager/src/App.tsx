@@ -575,7 +575,7 @@ const defaultSettings: BackendSettings = {
   zedRemoteSyncToZedSettings: false,
   codexAppUpstreamWorktreeCreate: true,
   codexAppNativeMenuPlacement: true,
-  codexAppServiceTierControls: false,
+  codexAppServiceTierControls: true,
   codexAppImageOverlayEnabled: false,
   codexAppImageOverlayPath: "",
   codexAppImageOverlayOpacity: 35,
@@ -1318,7 +1318,15 @@ export function App() {
       showNotice("供应商配置可能不正确", validationError, "failed");
       return;
     }
-    switchSettings = await snapshotActiveRelayFilesBeforeSwitch(switchSettings, previousActiveRelayId);
+    const switchSettingsWithSnapshot = await snapshotActiveRelayFilesBeforeSwitch(switchSettings, previousActiveRelayId);
+    if (!switchSettingsWithSnapshot) {
+      logDiagnostic("switchRelayProfile.snapshot_failed", {
+        currentRelayId: previousActiveRelayId,
+        targetRelayId: switchSettings.activeRelayId,
+      });
+      return;
+    }
+    switchSettings = switchSettingsWithSnapshot;
     const selectedAfterSave = activeRelayProfile(switchSettings);
     const command = relayProfileSwitchCommand(selectedAfterSave);
 
@@ -1381,21 +1389,37 @@ export function App() {
   const snapshotActiveRelayFilesBeforeSwitch = async (
     next: BackendSettings,
     previousActiveRelayId: string,
-  ): Promise<BackendSettings> => {
+  ): Promise<BackendSettings | null> => {
     const profileId = previousActiveRelayId.trim();
-    if (!profileId) return next;
+    const selected = activeRelayProfile(next);
+    if (!profileId || profileId === selected.id) return next;
+
+    logDiagnostic("snapshotActiveRelayFilesBeforeSwitch.start", {
+      currentRelayId: profileId,
+      selectedRelayId: selected.id,
+      selectedRelayName: selected.name,
+    });
     const result = await run(() =>
       call<SettingsBackfillResult>("backfill_relay_profile_from_live", {
         request: { settings: next, profileId },
       }),
     );
-    if (!result) return next;
-    const normalized = normalizeSettings(result.settings);
-    if (!isSuccessStatus(result.status)) {
-      showNotice("供应商切换", result.message, result.status);
-      return next;
+    if (!result || !isSuccessStatus(result.status)) {
+      logDiagnostic("snapshotActiveRelayFilesBeforeSwitch.failed", {
+        currentRelayId: profileId,
+        selectedRelayId: selected.id,
+        status: result?.status,
+        message: result?.message,
+      });
+      showNotice("供应商切换", result?.message ?? "读取当前配置文件失败，已停止切换以避免覆盖用户改动。", result?.status ?? "failed");
+      return null;
     }
-    return normalized;
+
+    logDiagnostic("snapshotActiveRelayFilesBeforeSwitch.ok", {
+      currentRelayId: profileId,
+      selectedRelayId: selected.id,
+    });
+    return syncLegacyRelayFields(normalizeSettings(result.settings));
   };
 
   const copyText = async (text: string, message: string) => {
@@ -2150,7 +2174,7 @@ function EnhanceScreen({
             <FeatureToggle title="强制解锁入口" detail="恢复 1.1.9 的入口解锁方式，强制显示并启用插件入口。" checked={form.codexAppPluginEntryUnlock} disabled={!masterEnabled || !patchMode} onChange={(value) => setEnhanceFlag("codexAppPluginEntryUnlock", value)} />
             <FeatureToggle title="特殊插件强制安装" detail="解除 App unavailable / 应用不可用导致的前端安装禁用。" checked={form.codexAppForcePluginInstall} disabled={!masterEnabled || !patchMode} onChange={(value) => setEnhanceFlag("codexAppForcePluginInstall", value)} />
             <FeatureToggle title="模型白名单解锁" detail="从环境变量和 config.toml 的 /v1/models 拉取模型并补进模型列表。" checked={form.codexAppModelWhitelistUnlock} disabled={!masterEnabled} onChange={(value) => setEnhanceFlag("codexAppModelWhitelistUnlock", value)} />
-            <FeatureToggle title="Fast 按钮" detail="显示服务模式切换按钮；Fast 仅支持 gpt-5.4 / gpt-5.5，其他模型按 Standard 发送。" checked={form.codexAppServiceTierControls} disabled={!masterEnabled} onChange={(value) => setEnhanceFlag("codexAppServiceTierControls", value)} />
+            <FeatureToggle title="系统 Fast 开关" detail="是否开启系统 Fast 开关：已默认开启，API Key 登录复用 Codex 原生速度选项与标识；具体 Fast / Standard 在 Codex 界面选择。" checked={true} disabled onChange={() => {}} />
             <FeatureToggle title="会话删除" detail="在会话列表悬停显示删除按钮，并支持撤销。" checked={form.codexAppSessionDelete} disabled={!masterEnabled} onChange={(value) => setEnhanceFlag("codexAppSessionDelete", value)} />
             <FeatureToggle title="Markdown 导出" detail="在会话列表显示导出按钮，导出带时间戳的 Markdown。" checked={form.codexAppMarkdownExport} disabled={!masterEnabled} onChange={(value) => setEnhanceFlag("codexAppMarkdownExport", value)} />
             <FeatureToggle title="会话项目移动" detail="把会话移动到普通对话或其他本地项目。" checked={form.codexAppProjectMove} disabled={!masterEnabled} onChange={(value) => setEnhanceFlag("codexAppProjectMove", value)} />
@@ -5114,6 +5138,7 @@ function relayProfileModeSwitchedText(profile: RelayProfile): string {
   if (profile.officialMixApiKey) return "已按此供应商使用官方登录，并混入 API Key；页面增强已设为兼容增强。";
   return "已按此供应商切回官方登录；页面增强已设为兼容增强。";
 }
+
 
 function withGeneratedRelayFiles(profile: RelayProfile): RelayProfile {
   if (isAggregateRelayProfile(profile)) {
